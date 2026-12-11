@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WikiSearch</title>
+<style>
+  :root { --brand:#1a56db; --text:#1b1b1f; --muted:#5f6368; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--text); }
+  header { padding:22px 28px 14px; border-bottom:1px solid var(--line); display:flex; gap:22px; align-items:center; }
+  h1 { margin:0; font-size:24px; color:var(--brand); letter-spacing:-.5px; }
+  .box { position:relative; flex:1; max-width:640px; }
+  #q { width:100%; padding:11px 16px; font-size:16px; border:1px solid #d0d4da; border-radius:24px; outline:none; }
+  #q:focus { border-color:var(--brand); box-shadow:0 1px 6px rgba(26,86,219,.2); }
+  #sugg { position:absolute; top:46px; left:0; right:0; background:#fff; border:1px solid var(--line); border-radius:12px;
+          list-style:none; margin:0; padding:6px 0; box-shadow:0 6px 18px rgba(0,0,0,.08); z-index:5; }
+  #sugg li { padding:7px 16px; cursor:pointer; } #sugg li:hover, #sugg li.active { background:#f1f5ff; }
+  main { max-width:760px; padding:10px 28px 40px 28px; margin-left:calc(28px + 140px); }
+  .meta { color:var(--muted); font-size:13px; margin:10px 0 18px; }
+  .dym { margin:8px 0; } .dym a { color:var(--brand); font-weight:600; font-style:italic; cursor:pointer; }
+  .hit { margin-bottom:22px; } .hit a { font-size:19px; color:var(--brand); text-decoration:none; } .hit a:hover { text-decoration:underline; }
+  .url { color:#188038; font-size:13px; } .snip { font-size:14px; line-height:1.5; color:#3c4043; }
+  mark { background:none; font-weight:700; color:var(--text); }
+  .pager button { margin-right:8px; padding:7px 14px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  .tips { color:var(--muted); font-size:13px; } code { background:#f3f4f6; padding:1px 5px; border-radius:4px; }
+  @media (max-width:800px) { main { margin-left:0; } header { flex-direction:column; align-items:stretch; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>WikiSearch</h1>
+  <div class="box">
+    <input id="q" placeholder="Search 241,787 Wikipedia articles" autocomplete="off" autofocus>
+    <ul id="sugg" hidden></ul>
+  </div>
+</header>
+<main>
+  <div id="out"><p class="tips">Try <code>solar system</code>, <code>"united states" president</code>, <code>jaguar -car</code> or a typo like <code>photosinthesis</code>.</p></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let page = 1, timer, active = -1;
+
+async function run(q, p = 1) {
+  page = p; $("#sugg").hidden = true;
+  history.replaceState(null, "", `?q=${encodeURIComponent(q)}${p > 1 ? "&page=" + p : ""}`);
+  const r = await (await fetch(`/api/search?q=${encodeURIComponent(q)}&page=${p}`)).json();
+  if (!r.results) { $("#out").innerHTML = `<p class="meta">Invalid query.</p>`; return; }
+  let html = `<div class="meta">About ${r.total.toLocaleString()} results (${r.took_ms} ms)</div>`;
+  if (r.did_you_mean) html += `<div class="dym">Did you mean: <a data-q="${esc(r.did_you_mean)}">${esc(r.did_you_mean)}</a></div>`;
+  html += r.results.map((h) => `<div class="hit"><div class="url">${esc(h.url)}</div>
+      <a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a>
+      <div class="snip">${h.snippet}</div></div>`).join("");   // snippet is HTML-escaped on the server, only <mark> added
+  const pages = Math.min(10, Math.ceil(r.total / 10));
+  if (pages > 1) html += `<div class="pager">${p > 1 ? `<button data-p="${p - 1}">‹ Previous</button>` : ""}${p < pages ? `<button data-p="${p + 1}">Next ›</button>` : ""}</div>`;
+  $("#out").innerHTML = html || "<p>No results.</p>";
+}
+
+$("#out").onclick = (e) => {
+  if (e.target.dataset.q) { $("#q").value = e.target.dataset.q; run(e.target.dataset.q); }
+  if (e.target.dataset.p) { run($("#q").value, Number(e.target.dataset.p)); scrollTo(0, 0); }
+};
+$("#q").addEventListener("keydown", (e) => {
+  const items = [...document.querySelectorAll("#sugg li")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!items.length) return;
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((li, i) => li.classList.toggle("active", i === active));
+    $("#q").value = items[active].textContent;
+  } else if (e.key === "Enter" && $("#q").value.trim()) { run($("#q").value.trim()); }
+  else if (e.key === "Escape") { $("#sugg").hidden = true; }
+});
+$("#q").addEventListener("input", () => {               // autocomplete, debounced 150 ms
+  clearTimeout(timer); active = -1;
+  const q = $("#q").value.trim();
+  if (!q) { $("#sugg").hidden = true; return; }
+  timer = setTimeout(async () => {
+    const s = await (await fetch(`/api/suggest?q=${encodeURIComponent(q)}`)).json();
+    $("#sugg").innerHTML = s.map((t) => `<li>${esc(t)}</li>`).join("");
+    $("#sugg").hidden = !s.length;
+  }, 150);
+});
+$("#sugg").onclick = (e) => { if (e.target.tagName === "LI") { $("#q").value = e.target.textContent; run(e.target.textContent); } };
+const init = new URLSearchParams(location.search);
+if (init.get("q")) { $("#q").value = init.get("q"); run(init.get("q"), Number(init.get("page") || 1)); }
+</script>
+</body>
+</html>

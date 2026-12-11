@@ -1,0 +1,39 @@
+{
+  "TF-IDF (body only)": {
+    "title_mrr": 0.537,
+    "title_recall": 0.781,
+    "desc_mrr": 0.213,
+    "desc_recall": 0.374
+  },
+  "BM25 (body only)": {
+    "title_mrr": 0.723,
+    "title_recall": 0.895,
+    "desc_mrr": 0.678,
+    "desc_recall": 0.807
+  },
+  "BM25 + title boost": {
+    "title_mrr": 0.917,
+    "title_recall": 0.978,
+    "desc_mrr": 0.657,
+    "desc_recall": 0.802
+  },
+  "latency_ms": {
+    "p50": 10.5,
+    "p95": 33.3,
+    "p99": 57.0,
+    "phrase_p50": 11.0,
+    "phrase_p95": 183.9
+  },
+  "index": {
+    "documents": 241787,
+    "terms": 497983,
+    "avg_doclen": 178.38716308155526,
+    "total_tokens": 43131697,
+    "postings_bytes": 100286408,
+    "raw_text_bytes": 269034242,
+    "docstore_bytes": 126714273,
+    "build_seconds": 531.9,
+    "block_seconds": 423.2,
+    "workers": 4
+  }
+}
